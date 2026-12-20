@@ -17,7 +17,7 @@ jobs:
         with:
           python-version: '3.11'
       - name: Install dependencies
-        run: pip install youtube-transcript-api openai
+        run: pip install yt-dlp openai
       - name: Run script
         env:
           TG_TOKEN: ${{ secrets.TG_TOKEN }}
