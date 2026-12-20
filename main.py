@@ -32,7 +32,7 @@ def save_history(history):
         json.dump(history[-2000:], f)
 
 def send_telegram(text):
-    url = f"https://telegram.org{os.environ['TG_TOKEN']}/sendMessage"
+    url = "https://" + "api.telegram.org/bot" + os.environ["TG_TOKEN"] + "/sendMessage"
     data = json.dumps({
         "chat_id": os.environ["TG_CHAT_ID"],
         "text": text,
@@ -44,7 +44,7 @@ def send_telegram(text):
 
 def summarize(title, channel, transcript):
     client = OpenAI(
-        base_url="https://mistral.ai",
+        base_url="https://" + "api.mistral.ai/v1",
         api_key=os.environ["AI_KEY"],
     )
     prompt = (
@@ -69,11 +69,14 @@ def main():
     sent_count = 0
 
     for ch_id in channels:
-        rss_url = f"https://youtube.com{ch_id}"
+        rss_url = "https://" + "youtube.com" + ch_id
         try:
             xml_data = urllib.request.urlopen(rss_url, timeout=10).read()
             root = ET.fromstring(xml_data)
-            ns = {"atom": "http://w3.org", "yt": "http://youtube.com"}
+            ns = {
+                "atom": "http://" + "www.w3.org/2005/Atom",
+                "yt": "http://" + "youtube.com"
+            }
             
             entry = root.find("atom:entry", ns)
             if entry is None:
@@ -82,7 +85,7 @@ def main():
             video_id = entry.find("yt:videoId", ns).text
             title = entry.find("atom:title", ns).text
             channel_name = root.find("atom:title", ns).text
-            link = f"https://youtu.be{video_id}"
+            link = "https://" + "youtu.be/" + video_id
             
             if video_id in new_seen:
                 continue
