@@ -69,13 +69,14 @@ def main():
     sent_count = 0
 
     for ch_id in channels:
-        rss_url = "https://" + "youtube.com" + ch_id
+        rss_url = "https://www." + "youtube" + ".com/feeds/videos.xml?channel_id=" + ch_id
+        
         try:
             xml_data = urllib.request.urlopen(rss_url, timeout=10).read()
             root = ET.fromstring(xml_data)
             ns = {
-                "atom": "http://" + "www.w3.org/2005/Atom",
-                "yt": "http://" + "youtube.com"
+    "atom": "http://www." + "w3" + ".org/2005/Atom",
+    "yt": "http://www." + "youtube" + ".com/xml/schemas/2015"
             }
             
             entry = root.find("atom:entry", ns)
