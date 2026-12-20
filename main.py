@@ -2,9 +2,9 @@ import os
 import csv
 import json
 import time
+import subprocess
 import urllib.request
 import xml.etree.ElementTree as ET
-from youtube_transcript_api import YouTubeTranscriptApi
 from openai import OpenAI
 
 CSV_FILE = "subscriptions.csv"
@@ -42,6 +42,37 @@ def send_telegram(text):
     req = urllib.request.Request(url, data=data, headers={"Content-Type": "application/json"})
     urllib.request.urlopen(req)
 
+def get_subtitles(video_url):
+    # Скачиваем автосубтитры через yt-dlp с эмуляцией Android-клиента
+    cmd = [
+        "yt-dlp",
+        "--skip-download",
+        "--write-auto-subs",
+        "--write-subs",
+        "--sub-langs", "ru,en",
+        "--sub-format", "json3",
+        "--extractor-args", "youtube:player_client=android",
+        "-o", "temp_sub",
+        video_url
+    ]
+    subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=25)
+    
+    text_parts = []
+    for fname in os.listdir("."):
+        if fname.startswith("temp_sub") and fname.endswith(".json3"):
+            try:
+                with open(fname, "r", encoding="utf-8") as f:
+                    data = json.load(f)
+                for event in data.get("events", []):
+                    for seg in event.get("segs", []):
+                        word = seg.get("utf8", "").strip()
+                        if word and word != "\n":
+                            text_parts.append(word)
+            finally:
+                os.remove(fname)
+            break
+    return " ".join(text_parts)
+
 def summarize(title, channel, transcript):
     client = OpenAI(
         base_url="https://" + "api.mistral.ai/v1",
@@ -70,13 +101,12 @@ def main():
 
     for ch_id in channels:
         rss_url = "https://www." + "youtube" + ".com/feeds/videos.xml?channel_id=" + ch_id
-        
         try:
             xml_data = urllib.request.urlopen(rss_url, timeout=10).read()
             root = ET.fromstring(xml_data)
             ns = {
-    "atom": "http://www." + "w3" + ".org/2005/Atom",
-    "yt": "http://www." + "youtube" + ".com/xml/schemas/2015"
+                "atom": "http://www." + "w3" + ".org/2005/Atom",
+                "yt": "http://www." + "youtube" + ".com/xml/schemas/2015"
             }
             
             entry = root.find("atom:entry", ns)
@@ -86,7 +116,7 @@ def main():
             video_id = entry.find("yt:videoId", ns).text
             title = entry.find("atom:title", ns).text
             channel_name = root.find("atom:title", ns).text
-            link = "https://" + "youtu.be/" + video_id
+            link = "https://" + "youtu" + ".be/" + video_id
             
             if video_id in new_seen:
                 continue
@@ -96,26 +126,22 @@ def main():
             if is_first_run and sent_count >= 3:
                 continue
 
-            try:
-                transcript_list = YouTubeTranscriptApi.get_transcript(video_id, languages=['ru', 'en'])
-                duration = sum(t.get('duration', 0) for t in transcript_list)
-                if duration < 60:
-                    continue
-
-                full_text = " ".join([t['text'] for t in transcript_list])
-                summary = summarize(title, channel_name, full_text)
-                msg = f"🎬 <b>{channel_name}</b>\n<a href='{link}'>{title}</a>\n\n{summary}"
-                send_telegram(msg)
-                sent_count += 1
-                time.sleep(4)
-            except Exception:
-                if not is_first_run:
-                    msg = f"🎬 <b>{channel_name}</b>\n<a href='{link}'>{title}</a>\n\n<i>(Субтитры недоступны для пересказа)</i>"
+            full_text = get_subtitles(link)
+            if len(full_text) > 300: # Пропускаем слишком короткие ролики/Shorts
+                try:
+                    summary = summarize(title, channel_name, full_text)
+                    msg = f"🎬 <b>{channel_name}</b>\n<a href='{link}'>{title}</a>\n\n{summary}"
                     send_telegram(msg)
-                    time.sleep(1)
+                    sent_count += 1
+                    print(f"Отправлено: {title}")
+                    time.sleep(4)
+                except Exception as e:
+                    print(f"Ошибка ИИ или Telegram: {e}")
+            else:
+                print(f"Нет длинных субтитров для: {title}")
                     
         except Exception as e:
-            print(f"Пропуск канала {ch_id}: {e}")
+            pass
             
     save_history(new_seen)
     print(f"Готово. Отправлено дайджестов: {sent_count}")
